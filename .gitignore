@@ -1,0 +1,8 @@
+# X-Plane SDK — downloaded by build.sh, not redistributed here
+SDK/
+
+# Generated from the TorqueSim g1000.ttf (proprietary font, not distributable)
+src/g1000_font.h
+
+build/
+.DS_Store

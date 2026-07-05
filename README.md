@@ -1,0 +1,96 @@
+# SR22 NAV Frequency Restore (aa_navfreq)
+
+X-Plane 12 plugin that puts the NAV1/NAV2 frequency window back on the
+TorqueSim SR22/SR22TN PFD, where the aircraft normally shows the
+Cirrus-Perspective-style "% Power" readout.
+
+![NAV frequencies on the PFD](screenshots/pfd-navfreq.png)
+
+The window mirrors the MFD top bar: `NAV1  <standby> ↔ <active> <ident>`,
+active frequency in green, received station ident in amber. Frequencies stay
+fully functional — this only changes what the PFD displays; tuning works
+through the normal knobs and datarefs.
+
+![Cockpit overview](screenshots/cockpit.png)
+
+## Background
+
+The TorqueSim SR22 models the Cirrus Perspective faithfully: the real
+aircraft shows % Power in the PFD's upper-left corner and carries NAV
+frequencies only on the MFD top bar. TorqueSim's `sr_systems` plugin draws
+that % Power box as an opaque overlay on top of Laminar's stock G1000. This
+plugin registers its own draw callback on the same PFD device
+(`XPLMRegisterAvionicsCallbacksEx`) and paints the NAV frequencies on top.
+
+Deliberately unrealistic. That's the point.
+
+Two implementation notes that cost real debugging time, recorded here so
+nobody pays twice:
+
+- X-Plane dispatches "after" avionics draw callbacks
+  **newest-registration-first** — the earliest registration draws last and
+  ends up on top. The plugin folder is named `aa_navfreq` so it enables (and
+  registers) before `sr_systems`.
+- Even the XP12.1+ X1000 answers to plain `xplm_device_G1000_PFD_1`
+  (screen 1024x768).
+
+## Requirements
+
+- X-Plane 12.1 or later (avionics callback API)
+- TorqueSim SR22 / SR22TN
+- macOS with Xcode command line tools; Python 3 with Pillow for the font step
+- The build downloads the X-Plane SDK automatically on first run
+
+## Build and install
+
+```
+./build.sh
+```
+
+Builds a universal (arm64 + x86_64) `aa_navfreq.xpl` and copies it into the
+plugin folders of both aircraft. If your SR22 lives somewhere other than the
+Steam default, point the build at it:
+
+```
+XP_AIRCRAFT="/path/to/X-Plane 12/Aircraft/X-Aviation/SR22 Series" ./build.sh
+```
+
+The display font is rasterized at build time from the TorqueSim installation's
+own `g1000.ttf` (see `tools/gen_font.py`), so the text matches the Garmin
+displays exactly. The generated atlas is not shipped in this repo — the font
+belongs to TorqueSim, and the build reads it from your licensed copy.
+
+Aircraft updates wipe the installed plugin; rerun `./build.sh` afterwards.
+
+## Tuning the look
+
+Layout constants (box extent, rows, columns, colors) sit at the top of
+`src/navfreq.c`; the font size is the `21` in `build.sh`. Edit, build, reload
+the aircraft.
+
+Display logic:
+
+- Active frequency: green, second column (Garmin convention).
+- Standby: white, first column. The MFD's cyan tuning highlight is not
+  replicated — X-Plane exposes no dataref for which radio the NAV knob tunes.
+- Station ident (`sim/cockpit2/radios/indicators/nav1/2_nav_id`): amber,
+  shown only while the radio receives a station.
+- Drawing is skipped while `afm/sr/avionics/g1000PFD < 3` so the TorqueSim
+  boot/AHRS-align screens aren't painted over.
+- The ↔ swap arrow is GL geometry — `g1000.ttf` has no arrow glyphs.
+
+## Troubleshooting
+
+`Log.txt` should contain `aa_navfreq: avionics draw callback registered on
+G1000 PFD 1`. If the % Power box still wins, the draw-order behavior
+(newest registration first) changed in an X-Plane or TorqueSim update;
+revisit the ordering strategy.
+
+## Removal
+
+Delete the `plugins/aa_navfreq` folder from the aircraft directories.
+
+## Disclaimer
+
+Not affiliated with or endorsed by TorqueSim, X-Aviation, Laminar Research,
+Cirrus, or Garmin. For simulation use only.
