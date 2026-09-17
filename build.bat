@@ -1,12 +1,14 @@
 @echo off
 rem Build aa_navfreq.xpl (64-bit Windows) and install it into the
-rem TorqueSim SR22 / SR22TN aircraft plugin folders.
+rem Laminar Research Cirrus SR22 plugin folder.
 rem
 rem Run from an "x64 Native Tools Command Prompt for VS" so cl.exe is on PATH
 rem and targets x64. Visual Studio Build Tools alone is enough; no IDE needed.
 rem
-rem Override the aircraft location if your Steam library is elsewhere:
-rem     set XP_AIRCRAFT=D:\SteamLibrary\steamapps\common\X-Plane 12\Aircraft\X-Aviation\SR22 Series
+rem Override if X-Plane is not on C:, or to install into another aircraft that
+rem uses the built-in G1000:
+rem     set XP_ROOT=D:\SteamLibrary\steamapps\common\X-Plane 12
+rem     set XP_AIRCRAFT=%XP_ROOT%\Aircraft\X-Aviation\SR22 Series\TorqueSim SR22
 
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
@@ -15,7 +17,12 @@ set "SDK=%CD%\SDK"
 set "BUILD=%CD%\build\win"
 set "OUT=%CD%\build\aa_navfreq\win_x64"
 
-if not defined XP_AIRCRAFT set "XP_AIRCRAFT=C:\Program Files (x86)\Steam\steamapps\common\X-Plane 12\Aircraft\X-Aviation\SR22 Series"
+if not defined XP_ROOT set "XP_ROOT=C:\Program Files (x86)\Steam\steamapps\common\X-Plane 12"
+if not defined XP_AIRCRAFT set "XP_AIRCRAFT=%XP_ROOT%\Aircraft\Laminar Research\Cirrus SR22"
+
+rem X-Plane ships no G1000 font, so the glyph atlas comes from TorqueSim's
+rem copy. Build-time only — the plugin itself has no TorqueSim dependency.
+if not defined G1000_TTF set "G1000_TTF=%XP_ROOT%\Aircraft\X-Aviation\SR22 Series\TorqueSim SR22\plugins\sr_systems\resources\fonts\g1000.ttf"
 
 where cl.exe >nul 2>&1
 if errorlevel 1 (
@@ -40,18 +47,17 @@ if not exist "%SDK%\Libraries\Win\XPLM_64.lib" (
 )
 
 rem ---- Glyph atlas -------------------------------------------------------
-rem src\g1000_font.h is generated from the TorqueSim g1000.ttf and is
-rem gitignored (proprietary font). It normally travels with the working copy.
-rem Regenerate it only if it is absent; needs Python 3 with Pillow.
+rem src\g1000_font.h is gitignored (proprietary font), so a fresh clone has
+rem none. Regenerate from g1000.ttf, or reuse a copy carried across.
 if not exist "src\g1000_font.h" (
-    echo src\g1000_font.h missing - regenerating from g1000.ttf...
-    set "G1000_TTF=%XP_AIRCRAFT%\TorqueSim SR22\plugins\sr_systems\resources\fonts\g1000.ttf"
-    if not exist "!G1000_TTF!" (
-        echo ERROR: cannot find !G1000_TTF!
-        echo Set XP_AIRCRAFT to your "SR22 Series" folder, or copy g1000_font.h from the Mac.
+    if not exist "%G1000_TTF%" (
+        echo ERROR: no src\g1000_font.h, and no g1000.ttf at:
+        echo   %G1000_TTF%
+        echo Set G1000_TTF, or copy g1000_font.h from a working checkout.
         exit /b 1
     )
-    python tools\gen_font.py "!G1000_TTF!" 21 src\g1000_font.h
+    echo Generating src\g1000_font.h from g1000.ttf...
+    python tools\gen_font.py "%G1000_TTF%" 21 src\g1000_font.h
     if errorlevel 1 echo ERROR: font generation failed ^(needs Python 3 + Pillow^). & exit /b 1
 )
 
@@ -80,30 +86,22 @@ echo.
 echo Built: %OUT%\aa_navfreq.xpl
 
 rem ---- Install -----------------------------------------------------------
-rem The folder MUST stay named aa_navfreq: X-Plane dispatches "after" avionics
-rem draw callbacks newest-registration-first, so aa_navfreq has to register
-rem before sr_systems to end up drawing on top of the % Power box.
-set "INSTALLED=0"
-for %%A in ("TorqueSim SR22" "TorqueSim SR22TN") do (
-    set "DST=%XP_AIRCRAFT%\%%~A\plugins\aa_navfreq\win_x64"
-    if exist "%XP_AIRCRAFT%\%%~A\plugins" (
-        if not exist "!DST!" mkdir "!DST!"
-        copy /y "%OUT%\aa_navfreq.xpl" "!DST!\" >nul
-        if errorlevel 1 (
-            echo WARNING: could not write to !DST!
-            echo If X-Plane is under Program Files, run this prompt as Administrator.
-        ) else (
-            echo Installed -^> !DST!\aa_navfreq.xpl
-            set "INSTALLED=1"
-        )
-    )
+rem Keep the folder named aa_navfreq - see the draw-order note in README.md.
+if not exist "%XP_AIRCRAFT%" (
+    echo.
+    echo Aircraft not found: %XP_AIRCRAFT%
+    echo Set XP_AIRCRAFT and run again, or copy the .xpl in by hand.
+    exit /b 0
 )
 
-if "!INSTALLED!"=="0" (
-    echo.
-    echo No aircraft plugin folder found under:
-    echo   %XP_AIRCRAFT%
-    echo Set XP_AIRCRAFT and run again, or copy the .xpl in by hand.
+set "DST=%XP_AIRCRAFT%\plugins\aa_navfreq\win_x64"
+if not exist "%DST%" mkdir "%DST%"
+copy /y "%OUT%\aa_navfreq.xpl" "%DST%\" >nul
+if errorlevel 1 (
+    echo WARNING: could not write to %DST%
+    echo If X-Plane is under Program Files, run this prompt as Administrator.
+) else (
+    echo Installed -^> %DST%\aa_navfreq.xpl
 )
 
 endlocal

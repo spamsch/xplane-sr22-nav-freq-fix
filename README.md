@@ -1,8 +1,8 @@
-# SR22 NAV Frequency Restore (aa_navfreq)
+# SR22 PFD NAV Frequency Window (aa_navfreq)
 
-X-Plane 12 plugin that puts the NAV1/NAV2 frequency window back on the
-TorqueSim SR22/SR22TN PFD, where the aircraft normally shows the
-Cirrus-Perspective-style "% Power" readout.
+X-Plane 12 plugin that adds the NAV1/NAV2 frequency window to the upper-left
+of the Laminar Research Cirrus SR22's G1000 PFD, copying the behaviour of the
+TorqueSim SR22.
 
 ![NAV frequencies on the PFD](screenshots/pfd-navfreq.png)
 
@@ -15,29 +15,38 @@ through the normal knobs and datarefs.
 
 ## Background
 
-The TorqueSim SR22 models the Cirrus Perspective faithfully: the real
-aircraft shows % Power in the PFD's upper-left corner and carries NAV
-frequencies only on the MFD top bar. TorqueSim's `sr_systems` plugin draws
-that % Power box as an opaque overlay on top of Laminar's stock G1000. This
-plugin registers its own draw callback on the same PFD device
-(`XPLMRegisterAvionicsCallbacksEx`) and paints the NAV frequencies on top.
+The stock Laminar SR22 leaves the PFD's upper-left corner empty and carries
+NAV frequencies only on the MFD top bar. TorqueSim's SR22 shows them on the
+PFD itself. This plugin reproduces that on the stock aircraft: it registers a
+draw callback on the PFD device (`XPLMRegisterAvionicsCallbacksEx`), paints
+an opaque panel over that corner, and renders the two NAV rows into it.
 
-Deliberately unrealistic. That's the point.
-
-Two implementation notes that cost real debugging time, recorded here so
+Three implementation notes that cost real debugging time, recorded here so
 nobody pays twice:
 
-- X-Plane dispatches "after" avionics draw callbacks
-  **newest-registration-first** — the earliest registration draws last and
-  ends up on top. The plugin folder is named `aa_navfreq` so it enables (and
-  registers) before `sr_systems`.
 - Even the XP12.1+ X1000 answers to plain `xplm_device_G1000_PFD_1`
   (screen 1024x768).
+- X-Plane dispatches "after" avionics draw callbacks
+  **newest-registration-first** — the earliest registration draws last and
+  ends up on top. Hence the `aa_` prefix on the folder name: it makes the
+  plugin enable, and therefore register, before anything alphabetically
+  later. That ordering does not matter in the stock SR22, which loads no
+  competing avionics plugin, but it is what lets the same build drop into
+  the TorqueSim SR22 and win against its `sr_systems` "% Power" box. Keep
+  the folder named `aa_navfreq`.
+- The draw is gated on `afm/sr/avionics/g1000PFD < 3` so the TorqueSim
+  boot/AHRS-align screens aren't painted over. That dataref lives in
+  `sr_systems`, so it resolves to NULL in the stock SR22 and the gate is
+  simply skipped — harmless, and it keeps one binary working in both.
 
 ## Requirements
 
 - X-Plane 12.1 or later (avionics callback API)
-- TorqueSim SR22 / SR22TN
+- The Laminar Research Cirrus SR22 — ships with X-Plane, nothing to buy
+- TorqueSim SR22 **at build time only**, for its `g1000.ttf`. X-Plane ships no
+  G1000 font, so the glyph atlas is rasterized from TorqueSim's. If you don't
+  own it, take `src/g1000_font.h` from someone who built it, or point
+  `tools/gen_font.py` at any font you like.
 - macOS with Xcode command line tools, **or** Windows with Visual Studio Build
   Tools (C++ workload)
 - Python 3 with Pillow, for the font step only
@@ -51,13 +60,16 @@ nobody pays twice:
 ./build.sh
 ```
 
-Builds a universal (arm64 + x86_64) `aa_navfreq.xpl` and copies it into the
-plugin folders of both aircraft. If your SR22 lives somewhere other than the
-Steam default, point the build at it:
+Builds a universal (arm64 + x86_64) `aa_navfreq.xpl` and copies it into
+`Cirrus SR22/plugins/aa_navfreq/mac_x64/`. If X-Plane lives somewhere other
+than the Steam default, point the build at the aircraft folder:
 
 ```
-XP_AIRCRAFT="/path/to/X-Plane 12/Aircraft/X-Aviation/SR22 Series" ./build.sh
+XP_AIRCRAFT="/path/to/X-Plane 12/Aircraft/Laminar Research/Cirrus SR22" ./build.sh
 ```
+
+To put the same binary in the TorqueSim SR22 as well, point `XP_AIRCRAFT` at
+that aircraft and run it again.
 
 ### Windows
 
@@ -68,10 +80,10 @@ build.bat
 ```
 
 Builds a 64-bit `aa_navfreq.xpl` into `build\aa_navfreq\win_x64\` and installs
-it to both aircraft. Same override if Steam is on another drive:
+it into the aircraft. Same override if Steam is on another drive:
 
 ```
-set XP_AIRCRAFT=D:\SteamLibrary\steamapps\common\X-Plane 12\Aircraft\X-Aviation\SR22 Series
+set XP_AIRCRAFT=D:\SteamLibrary\steamapps\common\X-Plane 12\Aircraft\Laminar Research\Cirrus SR22
 build.bat
 ```
 
@@ -110,20 +122,25 @@ Display logic:
   replicated — X-Plane exposes no dataref for which radio the NAV knob tunes.
 - Station ident (`sim/cockpit2/radios/indicators/nav1/2_nav_id`): amber,
   shown only while the radio receives a station.
-- Drawing is skipped while `afm/sr/avionics/g1000PFD < 3` so the TorqueSim
-  boot/AHRS-align screens aren't painted over.
 - The ↔ swap arrow is GL geometry — `g1000.ttf` has no arrow glyphs.
+
+Every frequency dataref is stock `sim/cockpit2/radios/...`, and the callback
+binds to the generic G1000 PFD device, so nothing here is SR22-specific. Drop
+the folder into any aircraft that uses X-Plane's built-in G1000 and it works.
 
 ## Troubleshooting
 
 `Log.txt` should contain `aa_navfreq: avionics draw callback registered on
-G1000 PFD 1`. If the % Power box still wins, the draw-order behavior
-(newest registration first) changed in an X-Plane or TorqueSim update;
-revisit the ordering strategy.
+G1000 PFD 1`. If it doesn't, the aircraft isn't using the built-in G1000 PFD,
+or the plugin folder landed somewhere X-Plane doesn't scan.
+
+In the TorqueSim SR22 specifically: if the "% Power" box still wins, the
+draw-order behavior (newest registration first) changed in an X-Plane or
+TorqueSim update; revisit the ordering strategy.
 
 ## Removal
 
-Delete the `plugins/aa_navfreq` folder from the aircraft directories.
+Delete the `plugins/aa_navfreq` folder from the aircraft directory.
 
 ## Disclaimer
 
