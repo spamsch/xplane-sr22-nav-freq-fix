@@ -18,7 +18,14 @@
 #include <stdio.h>
 #include <string.h>
 
+#if IBM
+#include <windows.h>
+#include <GL/gl.h>
+#elif LIN
+#include <GL/gl.h>
+#else
 #include <OpenGL/gl.h>
+#endif
 
 #include "XPLMDisplay.h"
 #include "XPLMDataAccess.h"

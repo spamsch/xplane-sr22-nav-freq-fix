@@ -38,10 +38,14 @@ nobody pays twice:
 
 - X-Plane 12.1 or later (avionics callback API)
 - TorqueSim SR22 / SR22TN
-- macOS with Xcode command line tools; Python 3 with Pillow for the font step
+- macOS with Xcode command line tools, **or** Windows with Visual Studio Build
+  Tools (C++ workload)
+- Python 3 with Pillow, for the font step only
 - The build downloads the X-Plane SDK automatically on first run
 
 ## Build and install
+
+### macOS
 
 ```
 ./build.sh
@@ -55,18 +59,49 @@ Steam default, point the build at it:
 XP_AIRCRAFT="/path/to/X-Plane 12/Aircraft/X-Aviation/SR22 Series" ./build.sh
 ```
 
+### Windows
+
+Open an **x64 Native Tools Command Prompt for VS** and run:
+
+```
+build.bat
+```
+
+Builds a 64-bit `aa_navfreq.xpl` into `build\aa_navfreq\win_x64\` and installs
+it to both aircraft. Same override if Steam is on another drive:
+
+```
+set XP_AIRCRAFT=D:\SteamLibrary\steamapps\common\X-Plane 12\Aircraft\X-Aviation\SR22 Series
+build.bat
+```
+
+The CRT is linked statically (`/MT`), so the plugin needs no VC++ redist. If
+X-Plane sits under `Program Files`, run the command prompt as Administrator or
+the install step cannot write.
+
+Mac and Windows builds are independent: the `.xpl` is a native binary, so a
+macOS build is useless on Windows and vice versa. Both live side by side in
+the aircraft as `plugins/aa_navfreq/mac_x64/` and `plugins/aa_navfreq/win_x64/`,
+and X-Plane loads whichever matches.
+
+Note that `src/g1000_font.h` is gitignored, so a fresh clone has no glyph
+atlas. On Windows `build.bat` regenerates it from your licensed `g1000.ttf`
+(needs Python 3 + Pillow); copying the file across from a working Mac checkout
+also works and skips the Python dependency entirely.
+
 The display font is rasterized at build time from the TorqueSim installation's
 own `g1000.ttf` (see `tools/gen_font.py`), so the text matches the Garmin
 displays exactly. The generated atlas is not shipped in this repo — the font
 belongs to TorqueSim, and the build reads it from your licensed copy.
 
-Aircraft updates wipe the installed plugin; rerun `./build.sh` afterwards.
+Aircraft updates wipe the installed plugin; rerun `./build.sh` (or `build.bat`)
+afterwards.
 
 ## Tuning the look
 
 Layout constants (box extent, rows, columns, colors) sit at the top of
-`src/navfreq.c`; the font size is the `21` in `build.sh`. Edit, build, reload
-the aircraft.
+`src/navfreq.c`; the font size is the `21` passed to `gen_font.py` in
+`build.sh` / `build.bat`. Edit, build, reload the aircraft.
 
 Display logic:
 
