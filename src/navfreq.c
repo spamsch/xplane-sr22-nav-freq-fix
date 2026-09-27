@@ -40,7 +40,7 @@
 /* Rows are given as the TOP edge of the text line.                    */
 
 #define BOX_X0        0
-#define BOX_X1      296
+#define BOX_X1      265       /* 3-char VOR ident ends at 232 + 3*11 = 265 */
 #define BOX_Y0      716
 #define BOX_Y1      768
 
@@ -179,6 +179,13 @@ static int draw_cb(XPLMDeviceID id, int isBefore, void *refcon)
 
     ensure_font_tex();
 
+    /* Laminar's native X1000 renderer leaves back-face culling enabled (with
+     * a flipped front face), which silently drops our counter-clockwise
+     * quads. Culling isn't XPLMSetGraphicsState-managed, so switch it off
+     * directly and put it back afterwards. */
+    GLboolean wasCulling = glIsEnabled(GL_CULL_FACE);
+    glDisable(GL_CULL_FACE);
+
     XPLMSetGraphicsState(0 /*fog*/, 0 /*tex units*/, 0 /*lighting*/,
                          0 /*alpha test*/, 1 /*alpha blend*/,
                          0 /*depth test*/, 0 /*depth write*/);
@@ -193,6 +200,9 @@ static int draw_cb(XPLMDeviceID id, int isBefore, void *refcon)
 
     draw_row(ROW1_TOP, "NAV1", XPLMGetDatai(drNav1Act), XPLMGetDatai(drNav1Stb), drNav1Id);
     draw_row(ROW2_TOP, "NAV2", XPLMGetDatai(drNav2Act), XPLMGetDatai(drNav2Stb), drNav2Id);
+
+    if (wasCulling)
+        glEnable(GL_CULL_FACE);
 
     return 1;
 }
